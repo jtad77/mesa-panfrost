@@ -1,0 +1,61 @@
+name: Build Mesa Panfrost (Arch Linux ARM)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install host tools for chroot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools curl ca-certificates
+
+      - name: Bootstrap Arch Linux ARM chroot
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/alarm-root
+          curl -fL "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz" -o /tmp/alarm.tar.gz
+          sudo bsdtar -xpf /tmp/alarm.tar.gz -C /tmp/alarm-root
+          rm -f /tmp/alarm.tar.gz
+
+          sudo mount --bind /tmp/alarm-root /tmp/alarm-root
+          sudo mount -t proc /proc /tmp/alarm-root/proc
+          sudo mount --rbind /sys /tmp/alarm-root/sys
+          sudo mount --rbind /dev /tmp/alarm-root/dev
+          sudo mount -t tmpfs tmpfs /tmp/alarm-root/tmp
+          sudo cp /etc/resolv.conf /tmp/alarm-root/etc/resolv.conf
+
+          sudo chroot /tmp/alarm-root /bin/bash -lc '
+            set -euo pipefail
+            pacman-key --init
+            pacman-key --populate archlinuxarm
+            pacman -Syu --noconfirm --disable-sandbox
+          '
+
+      - name: Build Mesa Panfrost via build-mesa-panfrost.sh
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /tmp/alarm-root/src
+          sudo cp -a . /tmp/alarm-root/src/
+
+          sudo chroot /tmp/alarm-root /bin/bash -lc '
+            set -euo pipefail
+            export PACMAN_FLAGS="--disable-sandbox"
+            export WORK="/root/mesa-panfrost"
+            export OUT="/src/mesa-panfrost-26.2.4-aarch64.tar.gz"
+            export JOBS="$(nproc)"
+            export INSTALL=0
+            bash /src/scripts/build-mesa-panfrost.sh
+          '
+          cp /tmp/alarm-root/src/mesa-panfrost-26.2.4-aarch64.tar.gz ./mesa-panfrost-26.2.4-aarch64.tar.gz
+
+      - name: Upload built tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: mesa-panfrost-26.2.4-aarch64
+          path: mesa-panfrost-26.2.4-aarch64.tar.gz
