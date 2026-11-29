@@ -28,7 +28,9 @@ jobs:
           sudo mount --rbind /sys /tmp/alarm-root/sys
           sudo mount --rbind /dev /tmp/alarm-root/dev
           sudo mount -t tmpfs tmpfs /tmp/alarm-root/tmp
-          sudo cp /etc/resolv.conf /tmp/alarm-root/etc/resolv.conf
+          
+          sudo rm -f /tmp/alarm-root/etc/resolv.conf
+          printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" | sudo tee /tmp/alarm-root/etc/resolv.conf >/dev/null
 
           sudo chroot /tmp/alarm-root /bin/bash -lc '
             set -euo pipefail
@@ -50,6 +52,10 @@ jobs:
             export OUT="/src/mesa-panfrost-26.2.4-aarch64.tar.gz"
             export JOBS="$(nproc)"
             export INSTALL=0
+            if [ -f /src/mesa-panfrost/port/quigon/patches/mesa-panfrost-ro-vertex-ssbo.patch ]; then
+              export PATCH="/src/mesa-panfrost/port/quigon/patches/mesa-panfrost-ro-vertex-ssbo.patch"
+              export PATCH_IOFS="/src/mesa-panfrost/port/quigon/patches/mesa-panfrost-valhall-instance-offset.patch"
+            fi
             bash /src/scripts/build-mesa-panfrost.sh
           '
           cp /tmp/alarm-root/src/mesa-panfrost-26.2.4-aarch64.tar.gz ./mesa-panfrost-26.2.4-aarch64.tar.gz
